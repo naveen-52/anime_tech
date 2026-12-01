@@ -457,15 +457,22 @@ class LakesideScene:
         self.sky_v = np.clip(YY / float(HORIZON_Y), 0.0, 1.0)[..., None]
         self.hill_mist_k = smoothstep((YY - 34.0) / 42.0)[..., None]
 
-        # 5. Willow trunk on right & overarching branches (kept clear of upper-left sky holes)
-        flare = 17.0 * smoothstep((YY - 92.0) / 30.0)
-        bark_edge = 2.4 * (fbm(self.noise_bark, XX * 0.22, YY * 0.12, 2) - 0.5)
-        trunk_left = 113.0 - flare * 0.45 + bark_edge
-        trunk_bottom = 119.0 + 2.2 * np.sin(XX * 0.4) + bark_edge
-        self.is_trunk = (XX >= trunk_left) & (YY <= trunk_bottom)
+        # 5. Refined narrower willow trunk on right, natural branching fork & curved overarching limbs
+        flare = 14.5 * smoothstep((YY - 92.0) / 30.0)
+        height_taper = 3.6 * smoothstep((78.0 - YY) / 76.0)
+        bark_edge = 2.1 * (fbm(self.noise_bark, XX * 0.22, YY * 0.12, 2) - 0.5)
+        trunk_left = 117.5 - flare * 0.36 + height_taper + bark_edge
+        trunk_right = 135.4 + flare * 0.38 - height_taper * 0.45 + bark_edge
+        trunk_bottom = 119.0 + 2.0 * np.sin(XX * 0.4) + bark_edge
+        # Fork organically into major upper boughs with a natural sloped shoulder (no flat cut at y=33)
+        fork_shoulder = 32.0 + 6.5 * np.clip((XX - 126.0) / 8.0, 0.0, 1.0)
+        self.is_trunk = (
+            (XX >= trunk_left) & (XX <= trunk_right) & (YY <= trunk_bottom) & (YY >= fork_shoulder)
+        )
 
         canopy_noise = fbm(self.noise_foliage, XX * 0.15, YY * 0.15, 3)
         fine_leaf = fbm(self.noise_dapple, XX * 0.48, YY * 0.30, 2)
+        air_noise = fbm(self.noise_foliage, XX * 0.09 + 4.2, YY * 0.11 + 1.7, 3)
 
         hole1 = np.hypot((XX - 27.0) / 8.5, (YY - 16.0) / 7.5)
         hole2 = np.hypot((XX - 14.0) / 6.5, (YY - 25.0) / 5.5)
@@ -473,76 +480,111 @@ class LakesideScene:
             hole2 < (0.80 + 0.22 * canopy_noise)
         )
 
+        # Primary arching limb supporting swing knots (branch_y preserved at ROPE_XS 72 & 94)
         by = self.branch_y(XX)
         br = self.branch_r(XX)
-        main_arch = (XX <= 122.0) & (np.abs(YY - by) <= br)
+        main_arch = (XX <= 126.0) & (np.abs(YY - by) <= br)
 
-        by2 = 34.0 - 27.0 * smoothstep((118.0 - XX) / 76.0) + 1.1 * np.sin(XX * 0.08)
-        br2 = 2.6 * (1.0 - 0.58 * np.clip((118.0 - XX) / 118.0, 0.0, 1.0))
-        upper_branch = (XX <= 120.0) & (np.abs(YY - by2) <= br2) & (XX >= 30.0)
+        # Major upper boughs dividing naturally from trunk top (y~36)
+        bough_r_cx = 128.0 + 0.12 * np.maximum(0.0, 36.0 - YY) + 1.4 * np.sin(YY * 0.11)
+        bough_r_hw = 3.2 * (1.0 - 0.48 * np.clip((36.0 - YY) / 36.0, 0.0, 1.0))
+        crown_bough_r = (YY <= 37.0) & (np.abs(XX - bough_r_cx) <= bough_r_hw)
 
-        # Upward-forking limbs fanning cleanly off the main arch & upper branch (no closed loops)
-        by3 = 44.0 - 16.0 * smoothstep((116.0 - XX) / 48.0)
-        fork1 = (XX >= 72.0) & (XX <= 118.0) & (np.abs(YY - by3) <= 1.6)
-        by4 = 16.0 - 0.34 * (72.0 - XX)
-        fork2 = (XX >= 36.0) & (XX <= 72.0) & (np.abs(YY - by4) <= 1.2)
-        by5 = 24.0 - 0.30 * (52.0 - XX)
-        fork3 = (XX >= 32.0) & (XX <= 52.0) & (np.abs(YY - by5) <= 1.1) & (~sky_hole)
+        by2 = 36.0 - 28.0 * smoothstep((123.0 - XX) / 78.0) + 1.4 * np.sin(XX * 0.09)
+        br2 = 2.8 * (1.0 - 0.60 * np.clip((123.0 - XX) / 120.0, 0.0, 1.0))
+        upper_branch = (XX <= 126.0) & (np.abs(YY - by2) <= br2) & (XX >= 28.0)
+
+        # Irregular fanning limbs & curved secondary willow branches
+        by3 = 42.0 - 19.0 * smoothstep((122.0 - XX) / 50.0) + 1.2 * np.sin(XX * 0.13)
+        fork1 = (XX >= 70.0) & (XX <= 123.0) & (np.abs(YY - by3) <= 1.5)
+        by4 = 16.0 - 0.34 * (72.0 - XX) + 0.9 * np.sin(XX * 0.16)
+        fork2 = (XX >= 36.0) & (XX <= 72.0) & (np.abs(YY - by4) <= 1.15)
+        by5 = 24.0 - 0.28 * (52.0 - XX) + 0.8 * np.cos(XX * 0.18)
+        fork3 = (XX >= 26.0) & (XX <= 52.0) & (np.abs(YY - by5) <= 1.05) & (~sky_hole)
+        by_droop_l = 16.0 + 18.0 * smoothstep((36.0 - XX) / 34.0) + 1.1 * np.sin(XX * 0.15)
+        fork_droop_l = (XX >= 2.0) & (XX <= 38.0) & (np.abs(YY - by_droop_l) <= 1.0) & (~sky_hole)
 
         # Fine bare winter twigs branching organically near limbs
         twig_wave = fbm(self.noise_bark, XX * 0.62, YY * 0.48, 2)
         near_limb = (
             (np.abs(YY - by) <= br + 7.5)
             | (np.abs(YY - by2) <= br2 + 6.5)
-            | ((YY <= 22.0) & (XX >= 38.0) & (XX <= 114.0))
+            | (np.abs(YY - by_droop_l) <= 5.0)
+            | ((YY <= 22.0) & (XX >= 38.0) & (XX <= 126.0))
         )
-        twig_zone = near_limb & (YY >= 1.0) & (XX <= 116.0) & (twig_wave > 0.66) & (~sky_hole)
+        twig_zone = near_limb & (YY >= 1.0) & (XX <= 133.0) & (twig_wave > 0.65) & (~sky_hole)
 
-        self.is_wood = self.is_trunk | main_arch | upper_branch | fork1 | fork2 | fork3
+        self.is_wood = (
+            self.is_trunk | main_arch | crown_bough_r | upper_branch | fork1 | fork2 | fork3 | fork_droop_l
+        )
         self.is_twigs = twig_zone & (~self.is_wood)
         bark = fbm(self.noise_bark, XX * 0.55, YY * 0.14, 3)
-        bark_light = smoothstep((118.0 - XX) / 14.0) * 0.42
+        bark_light = smoothstep((122.0 - XX) / 10.0) * 0.38
         self.wood_shade = np.clip(bark * 0.65 + bark_light, 0.0, 1.0)[..., None]
 
-        # 6. Willow canopy & hanging vines
-        arch_top = self.branch_y(XX) + 5.0
+        # 6. Organic layered willow canopy & curved drooping willow strands
+        arch_top = self.branch_y(XX) + 4.5
         left_factor = np.maximum(0.0, 1.0 - XX / 50.0)
-        left_drape = 34.0 * (left_factor ** 1.05)
-        canopy_limit = np.where(XX < 52.0, np.maximum(arch_top, 28.0 + left_drape), arch_top + 6.0)
-        right_trim = (XX >= 114.0) & (YY >= 30.0 + 10.0 * canopy_noise)
+        left_drape = 31.0 * (left_factor ** 1.08)
+        canopy_limit = np.where(XX < 52.0, np.maximum(arch_top, 26.0 + left_drape), arch_top + 5.0)
+        right_trim = (XX >= 122.0) & (YY >= 26.0 + 11.0 * canopy_noise)
         in_canopy_zone = (YY <= canopy_limit + 9.0 * canopy_noise) & (~sky_hole) & (~right_trim)
-        arch_clear = (XX >= 50.0) & (XX <= 106.0) & (YY >= self.branch_y(XX) + 1.5)
+        arch_clear = (XX >= 50.0) & (XX <= 112.0) & (YY >= self.branch_y(XX) + 1.5)
+
+        # Break canopy into organic clusters around branches with subtle sky air pockets
+        near_wood_band = (
+            (np.abs(YY - by) <= br + 11.0)
+            | (np.abs(YY - by2) <= br2 + 10.5)
+            | (np.abs(YY - by3) <= 8.5)
+            | (np.abs(YY - by_droop_l) <= 8.0)
+            | (np.abs(XX - bough_r_cx) <= 11.0)
+        )
+        cluster_keep = np.where(
+            near_wood_band,
+            air_noise > 0.24,
+            air_noise > 0.44,
+        )
 
         self.canopy_density = np.where(
-            in_canopy_zone & (~arch_clear),
+            in_canopy_zone & (~arch_clear) & cluster_keep,
             np.clip((canopy_noise * 0.72 + fine_leaf * 0.35) + 0.08, 0.0, 1.0),
             0.0,
         )
 
-        strand_wave = sample_bilinear(self.noise_foliage, XX * 0.78, np.zeros_like(XX) + 7.0)
-        strand_col = (np.sin(XX * 1.55 + strand_wave * 4.5) > 0.32) | (
-            np.cos(XX * 1.05 - strand_wave * 3.0) > 0.62
+        # Curved, naturally swaying willow strands of staggered lengths (no ruler-straight vertical lines)
+        vine_start = np.where(XX < 50.0, 24.0 + 4.0 * np.sin(XX * 0.14), self.branch_y(XX) + 1.0)
+        drop = np.maximum(0.0, YY - vine_start)
+        sway_bend = np.where(
+            XX < 54.0,
+            -2.8 * smoothstep(drop / 28.0) + 1.4 * np.sin(drop * 0.15 + XX * 0.21),
+            1.6 * smoothstep(drop / 20.0) + 0.9 * np.sin(drop * 0.19 - XX * 0.28),
         )
+        curvy_x = XX - sway_bend
+        strand_wave = sample_bilinear(self.noise_foliage, curvy_x * 0.78, YY * 0.04 + 7.0)
+        strand_col = (np.sin(curvy_x * 1.45 + strand_wave * 4.5) > 0.38) | (
+            np.cos(curvy_x * 0.98 - strand_wave * 3.0) > 0.66
+        )
+        len_var = 0.62 + 0.38 * np.sin(curvy_x * 0.43 + strand_wave * 3.1)
         vine_len = np.where(
-            XX < 48.0,
-            40.0 + 34.0 * strand_wave * np.maximum(0.0, 1.0 - XX / 56.0),
-            10.0 + 14.0 * strand_wave,
+            XX < 50.0,
+            (24.0 + 44.0 * strand_wave * np.maximum(0.0, 1.0 - XX / 56.0)) * len_var,
+            (9.0 + 16.0 * strand_wave) * len_var,
         )
-        vine_start = np.where(XX < 48.0, 26.0, self.branch_y(XX) + 1.0)
+        swing_clear = (XX >= 58.0) & (XX <= 104.0) & (YY > vine_start + 12.0)
         in_vine = (
             strand_col
             & (YY >= vine_start)
             & (YY <= vine_start + vine_len)
-            & (XX <= 112.0)
-            & ~((XX >= 54.0) & (XX <= 104.0) & (YY > vine_start + 16.0))
+            & (XX <= 119.0)
+            & (~swing_clear)
         )
         self.vine_mask = in_vine & (fine_leaf > 0.34)
         self.bare_tendril_mask = (
-            (np.sin(XX * 1.35 + strand_wave * 5.0) > 0.78)
+            (np.sin(curvy_x * 1.32 + strand_wave * 4.8) > 0.76)
             & (YY >= vine_start)
-            & (YY <= vine_start + vine_len * 0.85)
-            & (XX <= 108.0)
-            & ~((XX >= 54.0) & (XX <= 104.0) & (YY > vine_start + 12.0))
+            & (YY <= vine_start + vine_len * 0.88)
+            & (XX <= 116.0)
+            & (~swing_clear)
         )
         self.foliage_base = np.where(
             self.vine_mask, np.maximum(self.canopy_density, 0.85), self.canopy_density
@@ -604,12 +646,12 @@ class LakesideScene:
         self.snow_slot = rng.uniform(0.0, 1.0, size=n_flakes).astype(np.float32)
 
     def _draw_swing(self, img: np.ndarray, theta: float, snow_amt: float, t_sec: float) -> float:
-        rope_lit = np.array([0.84, 0.74, 0.56], dtype=np.float32)
-        rope_dark = np.array([0.52, 0.42, 0.30], dtype=np.float32)
-        seat_top = np.array([0.86, 0.75, 0.58], dtype=np.float32) * (1.0 - snow_amt * 0.75) + np.array(
-            [0.95, 0.97, 1.0], dtype=np.float32
-        ) * (snow_amt * 0.75)
-        seat_bot = np.array([0.48, 0.34, 0.22], dtype=np.float32)
+        rope_lit = np.array([0.90, 0.80, 0.62], dtype=np.float32)
+        rope_dark = np.array([0.58, 0.47, 0.34], dtype=np.float32)
+        seat_top = np.array([0.92, 0.81, 0.63], dtype=np.float32) * (1.0 - snow_amt * 0.72) + np.array(
+            [0.96, 0.98, 1.0], dtype=np.float32
+        ) * (snow_amt * 0.72)
+        seat_bot = np.array([0.44, 0.31, 0.20], dtype=np.float32)
 
         ends: list[tuple[float, float]] = []
         sin_t = math.sin(theta)
@@ -783,13 +825,13 @@ class LakesideScene:
 
         hair_cov = np.maximum(main_hair_cov, wisps_cov)
 
-        # Near-black charcoal base + restrained medium/lighter-grey strand & braid highlights
+        # Near-black charcoal base + restrained medium/lighter-grey strand & contour highlights
         col_deep = np.array([0.04, 0.04, 0.04], dtype=np.float32)       # #0a0908
-        col_char = np.array([0.11, 0.14, 0.19], dtype=np.float32)       # #1c2432 (clean cool charcoal)
-        col_mid = np.array([0.17, 0.22, 0.29], dtype=np.float32)        # #2c3749
-        col_hi = np.array([0.25, 0.30, 0.39], dtype=np.float32)         # #3f4d63
-        col_hair_med = np.array([0.36, 0.42, 0.51], dtype=np.float32)   # #56667e (visible strand ridge)
-        col_hair_lt = np.array([0.52, 0.59, 0.69], dtype=np.float32)    # #71829b / #8ea0b8 (braid & crest)
+        col_char = np.array([0.12, 0.15, 0.20], dtype=np.float32)       # #1c2432 (clean cool charcoal)
+        col_mid = np.array([0.20, 0.25, 0.32], dtype=np.float32)        # #2c3749
+        col_hi = np.array([0.28, 0.34, 0.43], dtype=np.float32)         # #3f4d63
+        col_hair_med = np.array([0.38, 0.45, 0.55], dtype=np.float32)   # #56667e (visible strand ridge)
+        col_hair_lt = np.array([0.54, 0.62, 0.72], dtype=np.float32)    # #71829b / #8ea0b8 (braid & crest)
 
         # Dress shading: deep charcoal interior with subtle dark-grey pleat ridges & waist gather
         dress_cov = np.maximum(torso_cov, np.maximum(hip_cov, skirt_cov))
@@ -798,20 +840,20 @@ class LakesideScene:
         waist_seam = np.exp(-((ly + 10.5) / 0.75) ** 2)
         hem_edge = np.exp(-((ly - hem_wave + 0.6) / 0.85) ** 2)
 
-        dress_col = col_deep * (1.0 - 0.50 * pleats[..., None]) + col_mid * (0.50 * pleats[..., None])
-        dress_col = dress_col * (1.0 - 0.45 * hip_puff[..., None]) + col_mid * (
-            0.45 * hip_puff[..., None]
+        dress_col = col_deep * (1.0 - 0.58 * pleats[..., None]) + col_mid * (0.58 * pleats[..., None])
+        dress_col = dress_col * (1.0 - 0.50 * hip_puff[..., None]) + col_mid * (
+            0.50 * hip_puff[..., None]
         )
-        dress_col = dress_col * (1.0 - 0.35 * hem_edge[..., None]) + col_mid * (
-            0.35 * hem_edge[..., None]
+        dress_col = dress_col * (1.0 - 0.42 * hem_edge[..., None]) + col_mid * (
+            0.42 * hem_edge[..., None]
         )
         dress_col = dress_col * (1.0 - 0.80 * waist_seam[..., None]) + col_deep * (
             0.80 * waist_seam[..., None]
         )
         # Subtle shoulder contour
         shoulder_hi = np.exp(-((ly + 20.6) / 1.1) ** 2) * smoothstep((np.abs(lx) - 1.5) / 2.2)
-        dress_col = dress_col * (1.0 - 0.52 * shoulder_hi[..., None]) + col_hi * (
-            0.52 * shoulder_hi[..., None]
+        dress_col = dress_col * (1.0 - 0.60 * shoulder_hi[..., None]) + col_hi * (
+            0.60 * shoulder_hi[..., None]
         )
 
         # Arms & hands: slightly brighter charcoal-grey contour with subtle inner shadow crease by torso
@@ -897,14 +939,14 @@ class LakesideScene:
         layer_over(arms_cov, arm_col)
         layer_over(np.maximum(head_cov, hair_cov), hair_col)
 
-        # Restrained dark-grey rim & arm-edge lift over dark backgrounds (e.g. winter water/treeline)
+        # Restrained dark-grey rim & arm-edge lift over dark backgrounds (e.g. dark water/treeline)
         patch = img[y_min:y_max, x_min:x_max]
         bg_lum = 0.30 * patch[..., 0] + 0.59 * patch[..., 1] + 0.11 * patch[..., 2]
-        dark_bg = smoothstep((0.30 - bg_lum) / 0.16)
-        col_slate_rim = np.array([0.33, 0.38, 0.46], dtype=np.float32)  # #56667e dark slate highlight
+        dark_bg = smoothstep((0.36 - bg_lum) / 0.18)
+        col_slate_rim = np.array([0.36, 0.42, 0.51], dtype=np.float32)  # #56667e dark slate highlight
         rim = np.clip(total_cov * (1.0 - total_cov) * 4.0, 0.0, 1.0) * dark_bg
-        arm_lift = arms_cov * (1.0 - np.maximum(dress_cov, hair_cov)) * 0.42 * dark_bg
-        lift = np.clip(rim * 0.65 + arm_lift, 0.0, 0.70)[..., None]
+        arm_lift = arms_cov * (1.0 - np.maximum(dress_cov, hair_cov)) * 0.50 * dark_bg
+        lift = np.clip(rim * 0.78 + arm_lift, 0.0, 0.76)[..., None]
         girl_rgb = girl_rgb * (1.0 - lift) + col_slate_rim * lift
 
         alpha = (total_cov * 0.96)[..., None]

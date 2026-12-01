@@ -499,17 +499,17 @@
             smoothstep((wx + 12.0) / 28.0) *
             (1.0 - smoothstep((wx - 96.0) / 24.0));
 
-          // --- Extended Trunk, Limbs & Willow Foliage ---
-          const flare = 17.0 * smoothstep((wy - 92.0) / 30.0);
-          const barkEdge = 2.4 * (fbm(NOISE_BARK, wx * 0.22, wy * 0.12, 2) - 0.5);
-          const trunkLeft = 113.0 - flare * 0.45 + barkEdge;
-          const trunkRight = 139.5 + flare * 0.52 + barkEdge;
-          const trunkBot = 119.0 + 2.2 * Math.sin(wx * 0.4) + barkEdge;
-          // On tall portrait screens (y < 0), continue trunk seamlessly upward past top edge
-          const inTrunkY = wy <= trunkBot;
-          const isTrunk = wx >= trunkLeft && wx <= trunkRight && inTrunkY;
+          // --- Extended Trunk, Forked Boughs, Limbs & Curved Willow Foliage ---
+          const flare = 14.5 * smoothstep((wy - 92.0) / 30.0);
+          const heightTaper = 3.6 * smoothstep((78.0 - wy) / 76.0);
+          const barkEdge = 2.1 * (fbm(NOISE_BARK, wx * 0.22, wy * 0.12, 2) - 0.5);
+          const trunkLeft = 117.5 - flare * 0.36 + heightTaper + barkEdge;
+          const trunkRight = 135.4 + flare * 0.38 - heightTaper * 0.45 + barkEdge;
+          const trunkBot = 119.0 + 2.0 * Math.sin(wx * 0.4) + barkEdge;
+          const forkShoulder = 32.0 + 6.5 * clamp((wx - 126.0) / 8.0, 0.0, 1.0);
+          const isTrunk = wx >= trunkLeft && wx <= trunkRight && wy <= trunkBot && wy >= forkShoulder;
 
-          // Center branch extension to left (x < 0) & rightward arching limbs (x >= 134)
+          // Center branch extension to left (x < 0) & upper crown bough (y < 37) & rightward limbs (x >= 134)
           const uMainL = clamp((118.0 - wx) / 118.0, 0.0, 1.0);
           const byMain =
             wx >= 0
@@ -521,82 +521,106 @@
               : Math.max(0.0, 1.18 * (1.0 - -wx / 16.0));
           const leftBranch = wx >= -14.0 && wx <= 0.5 && Math.abs(wy - byMain) <= brMain;
 
-          const byR1 = 48.0 - 11.0 * smoothstep((wx - 134.0) / 22.0) + 0.14 * Math.max(0, wx - 148.0);
-          const brR1 = 2.6 * (1.0 - 0.68 * clamp((wx - 134.0) / 34.0, 0.0, 1.0));
-          const rightLimb1 = wx >= 134.0 && wx <= 168.0 && Math.abs(wy - byR1) <= brR1;
+          const boughRCx = 128.0 + 0.12 * Math.max(0.0, 36.0 - wy) + 1.4 * Math.sin(wy * 0.11);
+          const boughRHw = 3.2 * (1.0 - 0.48 * clamp((36.0 - wy) / 36.0, 0.0, 1.0));
+          const crownBoughR = wy <= 37.0 && Math.abs(wx - boughRCx) <= boughRHw;
 
-          const byR2 = 22.0 - 9.0 * smoothstep((wx - 134.0) / 24.0) + 0.8 * Math.sin(wx * 0.1);
-          const brR2 = 2.0 * (1.0 - 0.65 * clamp((wx - 134.0) / 30.0, 0.0, 1.0));
-          const rightLimb2 = wx >= 134.0 && wx <= 164.0 && Math.abs(wy - byR2) <= brR2;
+          const byDroopL = 16.0 + 18.0 * smoothstep((36.0 - wx) / 34.0) + 1.1 * Math.sin(wx * 0.15);
+          const leftDroop = wx >= -14.0 && wx <= 0.5 && Math.abs(wy - byDroopL) <= Math.max(0.0, 1.0 * (1.0 - -wx / 16.0));
 
-          const isWood = isTrunk || leftBranch || rightLimb1 || rightLimb2;
+          const byR1 = 44.0 - 11.0 * smoothstep((wx - 130.0) / 22.0) + 0.26 * Math.max(0, wx - 144.0) + 0.8 * Math.sin(wx * 0.14);
+          const brR1 = 2.4 * (1.0 - 0.70 * clamp((wx - 130.0) / 38.0, 0.0, 1.0));
+          const rightLimb1 = wx >= 130.0 && wx <= 168.0 && Math.abs(wy - byR1) <= brR1;
+
+          const byR2 = 22.0 - 10.0 * smoothstep((wx - 129.0) / 22.0) + 0.18 * Math.max(0, wx - 146.0) + 0.9 * Math.sin(wx * 0.11);
+          const brR2 = 1.9 * (1.0 - 0.68 * clamp((wx - 129.0) / 34.0, 0.0, 1.0));
+          const rightLimb2 = wx >= 129.0 && wx <= 163.0 && Math.abs(wy - byR2) <= brR2;
+
+          const isWood = isTrunk || leftBranch || crownBoughR || leftDroop || rightLimb1 || rightLimb2;
           if (isWood) {
             this.isWood[idx] = 1;
             const bark = fbm(NOISE_BARK, wx * 0.55, wy * 0.14, 3);
-            // Match lakeside.py wood shading exactly at x=135 so there is zero vertical seam
-            const barkLight = smoothstep((118.0 - wx) / 14.0) * 0.42;
+            const barkLight = smoothstep((122.0 - wx) / 10.0) * 0.38;
             this.woodShade[idx] = clamp(bark * 0.65 + barkLight, 0.0, 1.0);
           }
 
           // Twigs near extended limbs
           const twigWave = fbm(NOISE_BARK, wx * 0.62, wy * 0.48, 2);
           const nearRightLimb =
-            (wx >= 134.0 && wx <= 170.0 && Math.abs(wy - byR1) <= brR1 + 5.5) ||
-            (wx >= 134.0 && wx <= 166.0 && Math.abs(wy - byR2) <= brR2 + 5.0);
-          const nearLeftLimb = wx >= -18.0 && wx <= 0.5 && Math.abs(wy - byMain) <= brMain + 6.0;
-          if ((nearRightLimb || nearLeftLimb) && wy >= -12 && twigWave > 0.66 && !isWood) {
+            (wx >= 130.0 && wx <= 170.0 && Math.abs(wy - byR1) <= brR1 + 5.5) ||
+            (wx >= 129.0 && wx <= 165.0 && Math.abs(wy - byR2) <= brR2 + 5.0);
+          const nearLeftLimb =
+            (wx >= -18.0 && wx <= 0.5 && Math.abs(wy - byMain) <= brMain + 6.0) ||
+            (wx >= -16.0 && wx <= 0.5 && Math.abs(wy - byDroopL) <= 5.0);
+          if ((nearRightLimb || nearLeftLimb) && wy >= -12 && twigWave > 0.65 && !isWood) {
             this.isTwigs[idx] = 1;
           }
 
-          // Willow Canopy & Hanging Vines seamlessly continuing at x=0, x=135, y=0
+          // Willow Canopy & Curved Hanging Vines seamlessly continuing at x=0, x=135, y=0
           const canopyNoise = fbm(NOISE_FOLIAGE, wx * 0.15, wy * 0.15, 3);
           const fineLeaf = fbm(NOISE_DAPPLE, wx * 0.48, wy * 0.30, 2);
+          const airNoise = fbm(NOISE_FOLIAGE, wx * 0.09 + 4.2, wy * 0.11 + 1.7, 3);
           let inCanopy = false;
           let vineMask = false;
           let bareTendril = false;
 
-          const sw = strandWaveCol[gx];
-          const sc = strandMaskCol[gx] === 1;
-
           if (wx < 0.5) {
-            // Left canopy drape matching y<=62..70 at x=0 and arching gracefully upward by x=-32
-            const leftFade = smoothstep(-wx / 30.0);
-            const capLim = 62.0 * (1.0 - 0.84 * leftFade) - 18.0 * smoothstep((-wx - 18.0) / 14.0);
+            const leftFade = smoothstep(-wx / 29.0);
+            const capLim = 57.0 * (1.0 - 0.84 * leftFade) - 18.0 * smoothstep((-wx - 17.0) / 14.0);
             const topArch = wy >= -34.0 + 22.0 * leftFade;
-            inCanopy = wx >= -34.0 && topArch && wy <= capLim + 9.0 * canopyNoise;
+            const nearLeftBranch = Math.abs(wy - byMain) <= brMain + 10.5 || Math.abs(wy - byDroopL) <= 8.0;
+            const airKeepL = nearLeftBranch ? airNoise > 0.24 : airNoise > 0.44;
+            inCanopy = wx >= -34.0 && topArch && wy <= capLim + 9.0 * canopyNoise && airKeepL;
 
-            const vStart = 26.0 - 4.0 * leftFade;
-            const vLen = (40.0 + 34.0 * sw) * Math.max(0.0, 1.0 - -wx / 26.0);
+            const vStart = 24.0 + 4.0 * Math.sin(wx * 0.14) - 4.0 * leftFade;
+            const dropL = Math.max(0.0, wy - vStart);
+            const swayL = -2.8 * smoothstep(dropL / 28.0) + 1.4 * Math.sin(dropL * 0.15 + wx * 0.21);
+            const curvyX = wx - swayL;
+            const sw = sampleBilinear(NOISE_FOLIAGE, curvyX * 0.78, wy * 0.04 + 7.0);
+            const sc = Math.sin(curvyX * 1.45 + sw * 4.5) > 0.38 || Math.cos(curvyX * 0.98 - sw * 3.0) > 0.66;
+            const lenVar = 0.62 + 0.38 * Math.sin(curvyX * 0.43 + sw * 3.1);
+            const vLen = (24.0 + 44.0 * sw) * lenVar * Math.max(0.0, 1.0 - -wx / 26.0);
             const inVine = sc && wy >= vStart && wy <= vStart + vLen && wx >= -26.0;
             vineMask = inVine && fineLeaf > 0.34;
             bareTendril =
-              Math.sin(wx * 1.35 + sw * 5.0) > 0.78 &&
+              Math.sin(curvyX * 1.32 + sw * 4.8) > 0.76 &&
               wy >= vStart &&
-              wy <= vStart + vLen * 0.85 &&
+              wy <= vStart + vLen * 0.88 &&
               wx >= -26.0;
           } else if (wx >= BASE_W - 1.5) {
-            // Right canopy emerging past trunk and tapering cleanly around x=176
-            const rFade = smoothstep((wx - 144.0) / 32.0);
-            const capLimR = (32.0 + 10.0 * canopyNoise) * (1.0 - 0.85 * rFade) - 14.0 * smoothstep((wx - 162.0) / 14.0);
+            const rFade = smoothstep((wx - 140.0) / 32.0);
+            const capLimR = (28.0 + 11.0 * canopyNoise) * (1.0 - 0.85 * rFade) - 14.0 * smoothstep((wx - 158.0) / 14.0);
             const topArchR = wy >= -34.0 + 24.0 * rFade;
-            inCanopy = wx <= 178.0 && topArchR && wy <= capLimR;
+            const nearRightBranch =
+              Math.abs(wy - byR1) <= brR1 + 9.0 ||
+              Math.abs(wy - byR2) <= brR2 + 8.5 ||
+              Math.abs(wx - boughRCx) <= 10.0;
+            const airKeepR = nearRightBranch ? airNoise > 0.24 : airNoise > 0.44;
+            inCanopy = wx <= 176.0 && topArchR && wy <= capLimR && airKeepR;
 
-            const vStartR = 26.0 + 0.18 * Math.max(0, wx - 136.0);
-            const vLenR = (24.0 + 18.0 * sw) * Math.max(0.0, 1.0 - Math.max(0, wx - 142.0) / 28.0);
-            const inVineR = sc && wy >= vStartR && wy <= vStartR + vLenR && wx >= 140.0 && wx <= 172.0;
+            const vStartR = 24.0 + 0.20 * Math.max(0, wx - 135.0);
+            const dropR = Math.max(0.0, wy - vStartR);
+            const swayR = 2.4 * smoothstep(dropR / 24.0) + 1.1 * Math.sin(dropR * 0.17 - wx * 0.24);
+            const curvyX = wx - swayR;
+            const sw = sampleBilinear(NOISE_FOLIAGE, curvyX * 0.78, wy * 0.04 + 7.0);
+            const sc = Math.sin(curvyX * 1.45 + sw * 4.5) > 0.38 || Math.cos(curvyX * 0.98 - sw * 3.0) > 0.66;
+            const lenVar = 0.62 + 0.38 * Math.sin(curvyX * 0.43 + sw * 3.1);
+            const vLenR = (16.0 + 24.0 * sw) * lenVar * Math.max(0.0, 1.0 - Math.max(0, wx - 136.0) / 34.0);
+            const inVineR = sc && wy >= vStartR && wy <= vStartR + vLenR && wx >= 135.0 && wx <= 170.0;
             vineMask = inVineR && fineLeaf > 0.34;
             bareTendril =
-              Math.sin(wx * 1.35 + sw * 5.0) > 0.78 &&
+              Math.sin(curvyX * 1.32 + sw * 4.8) > 0.76 &&
               wy >= vStartR &&
-              wy <= vStartR + vLenR * 0.85 &&
-              wx >= 140.0 &&
-              wx <= 170.0;
+              wy <= vStartR + vLenR * 0.88 &&
+              wx >= 135.0 &&
+              wx <= 168.0;
           } else if (wy < 1.0) {
             // Tall portrait mobile overhead crown: seamless across x=0..135 at y=0
             const hole1 = Math.hypot((wx - 27.0) / 8.5, (wy - 16.0) / 7.5);
             const inSkyHole = hole1 < 0.85 + 0.25 * canopyNoise;
             const crownTop = -34.0 + 0.0028 * ((wx - 72.0) ** 2) - 8.0 * canopyNoise;
-            inCanopy = wx >= 0.0 && wx <= BASE_W && wy >= crownTop && wy <= 4.0 && !inSkyHole;
+            const airKeepT = Math.abs(wx - boughRCx) <= 12.0 ? airNoise > 0.24 : airNoise > 0.44;
+            inCanopy = wx >= 0.0 && wx <= BASE_W && wy >= crownTop && wy <= 4.0 && !inSkyHole && airKeepT;
           }
 
           if (bareTendril) this.bareTendril[idx] = 1;
