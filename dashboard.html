@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lakeside — Procedural Dot-Matrix Animation</title>
+  <meta
+    name="description"
+    content="Lakeside procedural dot-matrix seasonal animation synchronized to Snowman (680x760, 30 fps, 4 seasons)."
+  />
+  <style>
+    :root {
+      --bg-0: #090d14;
+      --bg-1: #101722;
+      --panel: rgba(17, 24, 36, 0.84);
+      --border: rgba(174, 191, 212, 0.14);
+      --text: #eef4fb;
+      --muted: #8ea0b8;
+      --accent: #74c7c0;
+      --summer: #a4d046;
+      --autumn: #f07c24;
+      --winter: #aebfd4;
+      --spring: #f4c6d8;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      min-height: 100%;
+      background:
+        radial-gradient(circle at 18% 12%, rgba(84, 171, 167, 0.13), transparent 42%),
+        radial-gradient(circle at 82% 85%, rgba(240, 124, 36, 0.09), transparent 45%),
+        radial-gradient(#1c2432 1px, transparent 1px),
+        var(--bg-0);
+      background-size: auto, auto, 14px 14px, auto;
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+    }
+
+    .shell {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 20px 44px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .dot-badge {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 14px var(--accent);
+      transition: background 0.35s ease, box-shadow 0.35s ease;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+
+    .subtitle {
+      margin: 2px 0 0;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 0.2s ease, background 0.2s ease, transform 0.15s ease;
+    }
+
+    .btn:hover {
+      border-color: rgba(174, 191, 212, 0.36);
+      background: rgba(28, 38, 56, 0.92);
+      transform: translateY(-1px);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(0, 490px) minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .stage-card,
+    .panel-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.42);
+    }
+
+    .stage-card {
+      padding: 16px;
+    }
+
+    .video-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 680 / 760;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #05070b;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    video {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: contain;
+      background: #05070b;
+    }
+
+    .play-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(9, 13, 20, 0.35);
+      border: 0;
+      color: var(--text);
+      cursor: pointer;
+      transition: opacity 0.2s ease;
+    }
+
+    .play-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .play-circle {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      background: rgba(16, 23, 34, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    .season-bar {
+      margin-top: 14px;
+    }
+
+    .season-pills {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .season-pill {
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(12, 17, 27, 0.7);
+      color: var(--muted);
+      font-size: 0.76rem;
+      font-weight: 600;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .season-pill.active {
+      color: #090d14;
+      border-color: transparent;
+    }
+
+    .season-pill[data-season="summer"].active { background: var(--summer); }
+    .season-pill[data-season="autumn"].active { background: var(--autumn); }
+    .season-pill[data-season="winter"].active { background: var(--winter); }
+    .season-pill[data-season="spring"].active { background: var(--spring); }
+
+    .time-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .side-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .panel-card {
+      padding: 18px 20px;
+    }
+
+    .panel-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 0 0 12px;
+      font-size: 0.92rem;
+      font-weight: 650;
+      color: var(--text);
+    }
+
+    .panel-note {
+      font-size: 0.76rem;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .lyrics-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 460px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .lyric-item {
+      width: 100%;
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(174, 191, 212, 0.1);
+      background: rgba(11, 16, 25, 0.65);
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.18s ease;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .lyric-item:hover {
+      border-color: rgba(174, 191, 212, 0.28);
+      color: var(--text);
+    }
+
+    .lyric-item.active {
+      background: rgba(116, 199, 192, 0.14);
+      border-color: rgba(116, 199, 192, 0.52);
+      color: var(--text);
+    }
+
+    .lyric-text {
+      font-size: 0.9rem;
+      font-weight: 500;
+    }
+
+    .lyric-time {
+      flex-shrink: 0;
+      font-size: 0.75rem;
+      font-variant-numeric: tabular-nums;
+      opacity: 0.8;
+    }
+
+    .specs {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .spec {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(11, 16, 25, 0.6);
+      border: 1px solid rgba(174, 191, 212, 0.08);
+    }
+
+    .spec-label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .spec-val {
+      margin-top: 2px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="dot-badge" id="seasonDot"></span>
+        <div>
+          <h1>Lakeside — Snowman Dot-Matrix Animation</h1>
+          <p class="subtitle">Procedural 136&times;152 dot-matrix scene across Summer, Autumn, Winter, and Spring</p>
+        </div>
+      </div>
+      <div class="actions">
+        <a class="btn" href="lakeside_snowman.mp4" download>Download MP4</a>
+        <a class="btn" href="https://github.com/naveen-52/anime_tech" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+      </div>
+    </header>
+
+    <section class="grid">
+      <div class="stage-card">
+        <div class="video-wrap">
+          <video id="player" src="lakeside_snowman.mp4" controls playsinline preload="metadata"></video>
+          <button class="play-overlay" id="playOverlay" type="button" aria-label="Play animation">
+            <span class="play-circle">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M8 5v14l11-7z"></path>
+              </svg>
+            </span>
+          </button>
+        </div>
+
+        <div class="season-bar">
+          <div class="season-pills">
+            <button class="season-pill active" type="button" data-season="summer" data-start="0">Summer</button>
+            <button class="season-pill" type="button" data-season="autumn" data-start="8.52">Autumn</button>
+            <button class="season-pill" type="button" data-season="winter" data-start="17.04">Winter</button>
+            <button class="season-pill" type="button" data-season="spring" data-start="25.56">Spring</button>
+          </div>
+          <div class="time-meta">
+            <span id="seasonStatus">Season: Summer</span>
+            <span id="timeReadout">0.00s / 34.07s</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="side-stack">
+        <section class="panel-card">
+          <h2 class="panel-title">
+            <span>Synchronized Lyrics</span>
+            <span class="panel-note">Click any line to seek</span>
+          </h2>
+          <div class="lyrics-list" id="lyricsList">
+            <div class="panel-note">Loading timestamps...</div>
+          </div>
+        </section>
+
+        <section class="panel-card">
+          <h2 class="panel-title">
+            <span>Render Specifications</span>
+            <span class="panel-note">lakeside.py</span>
+          </h2>
+          <div class="specs">
+            <div class="spec">
+              <div class="spec-label">Resolution</div>
+              <div class="spec-val">680 &times; 760 (136 &times; 152 grid)</div>
+            </div>
+            <div class="spec">
+              <div class="spec-label">Frame Rate</div>
+              <div class="spec-val">30 fps (1,022 frames)</div>
+            </div>
+            <div class="spec">
+              <div class="spec-label">Dithering &amp; Palette</div>
+              <div class="spec-val">4&times;4 Bayer &middot; 72 colors</div>
+            </div>
+            <div class="spec">
+              <div class="spec-label">Duration</div>
+              <div class="spec-val">34.07s (4 seasons &times; 8.52s)</div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const SEASON_LEN = 8.52;
+    const SEASONS = [
+      { key: "summer", label: "Summer", color: "#a4d046" },
+      { key: "autumn", label: "Autumn", color: "#f07c24" },
+      { key: "winter", label: "Winter", color: "#aebfd4" },
+      { key: "spring", label: "Spring", color: "#f4c6d8" }
+    ];
+
+    const player = document.getElementById("player");
+    const playOverlay = document.getElementById("playOverlay");
+    const lyricsList = document.getElementById("lyricsList");
+    const seasonStatus = document.getElementById("seasonStatus");
+    const timeReadout = document.getElementById("timeReadout");
+    const seasonDot = document.getElementById("seasonDot");
+    const seasonPills = Array.from(document.querySelectorAll(".season-pill"));
+
+    let lyricEntries = [];
+
+    function seekAndPlay(timeSec) {
+      player.currentTime = timeSec;
+      player.play().catch(() => {});
+    }
+
+    playOverlay.addEventListener("click", () => {
+      player.play().catch(() => {});
+    });
+
+    player.addEventListener("play", () => {
+      playOverlay.classList.add("hidden");
+    });
+
+    player.addEventListener("pause", () => {
+      if (player.currentTime === 0 || player.ended) {
+        playOverlay.classList.remove("hidden");
+      }
+    });
+
+    player.addEventListener("ended", () => {
+      playOverlay.classList.remove("hidden");
+    });
+
+    seasonPills.forEach((pill) => {
+      pill.addEventListener("click", () => {
+        const start = parseFloat(pill.dataset.start || "0");
+        seekAndPlay(start);
+      });
+    });
+
+    function updateSyncUI() {
+      const t = player.currentTime || 0;
+      const dur = Number.isFinite(player.duration) && player.duration > 0 ? player.duration : 34.07;
+      timeReadout.textContent = `${t.toFixed(2)}s / ${dur.toFixed(2)}s`;
+
+      const idx = Math.min(SEASONS.length - 1, Math.max(0, Math.floor(t / SEASON_LEN)));
+      const currentSeason = SEASONS[idx];
+      seasonStatus.textContent = `Season: ${currentSeason.label}`;
+      seasonDot.style.background = currentSeason.color;
+      seasonDot.style.boxShadow = `0 0 14px ${currentSeason.color}`;
+
+      seasonPills.forEach((pill, i) => {
+        pill.classList.toggle("active", i === idx);
+      });
+
+      const buttons = lyricsList.querySelectorAll(".lyric-item");
+      buttons.forEach((btn, i) => {
+        const entry = lyricEntries[i];
+        const active = entry && t >= entry.start && t <= entry.end;
+        btn.classList.toggle("active", Boolean(active));
+      });
+    }
+
+    player.addEventListener("timeupdate", updateSyncUI);
+    player.addEventListener("seeked", updateSyncUI);
+    player.addEventListener("loadedmetadata", updateSyncUI);
+
+    fetch("lyrics_timestamps.json")
+      .then((res) => res.json())
+      .then((data) => {
+        lyricEntries = Array.isArray(data.lyrics) ? data.lyrics : [];
+        lyricsList.innerHTML = "";
+        lyricEntries.forEach((entry) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "lyric-item";
+
+          const textSpan = document.createElement("span");
+          textSpan.className = "lyric-text";
+          textSpan.textContent = entry.text;
+
+          const timeSpan = document.createElement("span");
+          timeSpan.className = "lyric-time";
+          timeSpan.textContent = `${entry.start.toFixed(2)}s – ${entry.end.toFixed(2)}s`;
+
+          btn.appendChild(textSpan);
+          btn.appendChild(timeSpan);
+          btn.addEventListener("click", () => seekAndPlay(entry.start));
+          lyricsList.appendChild(btn);
+        });
+        updateSyncUI();
+      })
+      .catch(() => {
+        lyricsList.innerHTML = '<div class="panel-note">Could not load lyrics_timestamps.json.</div>';
+      });
+  </script>
+</body>
+</html>
