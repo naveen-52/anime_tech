@@ -1321,7 +1321,7 @@ class LyricOverlay:
 
         for item in raw_entries:
             lines = item.get("display_lines") or [item["text"]]
-            mask = render_pixel_text_mask(lines, y_bottom=140)
+            mask = render_pixel_text_mask(lines, y_bottom=142)
             # Directional 1px drop-shadow (down & down-right) without filling interior gaps
             sh_down = np.roll(mask, 1, axis=0)
             sh_diag = np.roll(np.roll(mask, 1, axis=0), 1, axis=1)
@@ -1400,39 +1400,10 @@ class LyricOverlay:
                 return
 
 
-def draw_hud(
-    surface: pygame.Surface,
-    font: pygame.font.Font,
-    season: str,
-    sparkles: int,
-    particles: int,
-    particle_label: str,
-    angle_deg: float,
-    t_sec: float,
-) -> None:
-    """Draw bottom-left HUD with crisp shadow for readability over any season."""
-    hud_text = (
-        f"{season}    sparkles {sparkles}    {particle_label} {particles}    swing {angle_deg:+.1f}°"
-    )
-    x, y = 14, WIN_H - 28
-    shadow = font.render(hud_text, True, (18, 22, 18))
-    fg = font.render(hud_text, True, (238, 242, 230))
-    for ox, oy in ((1, 1), (-1, 0), (1, 0), (0, -1), (0, 1)):
-        surface.blit(shadow, (x + ox, y + oy))
-    surface.blit(fg, (x, y))
-
-    timer_text = f"t {t_sec:05.2f}s"
-    tw = font.size(timer_text)[0]
-    tx, ty = WIN_W - tw - 12, 10
-    surface.blit(font.render(timer_text, True, (18, 22, 18)), (tx + 1, ty + 1))
-    surface.blit(font.render(timer_text, True, (225, 232, 220)), (tx, ty))
-
-
 def export_mp4(
     scene: LakesideScene,
     renderer: DotMatrixRenderer,
     lyrics: LyricOverlay,
-    font: pygame.font.Font,
     audio_path: Path,
     output_mp4: Path,
     duration_sec: float,
@@ -1479,6 +1450,8 @@ def export_mp4(
         "2",
         "-b:a",
         "192k",
+        "-movflags",
+        "+faststart",
         "-shortest",
         str(output_mp4),
     ]
@@ -1487,12 +1460,11 @@ def export_mp4(
     try:
         for i in range(n_frames):
             t_sec = i / float(FPS)
-            frame_rgb, season_w, season, sparkles, p_count, p_label, angle_deg = scene.render_frame(
-                t_sec
+            frame_rgb, season_w, _season, _sparkles, _p_count, _p_label, _angle_deg = (
+                scene.render_frame(t_sec)
             )
             lyrics.apply(frame_rgb, t_sec, season_w)
             renderer.render_to_surface(frame_rgb, surf)
-            draw_hud(surf, font, season, sparkles, p_count, p_label, angle_deg, t_sec)
             raw = pygame.image.tobytes(surf, "RGB")
             proc.stdin.write(raw)
         proc.stdin.close()
@@ -1519,7 +1491,6 @@ def main() -> None:
     screen = pygame.display.set_mode((WIN_W, WIN_H))
     pygame.display.set_caption("lakeside.py")
     clock = pygame.time.Clock()
-    font = pygame.font.SysFont("consolas,dejavusansmono,monospace", 14)
 
     base_dir = Path(__file__).resolve().parent
     audio_path = base_dir / AUDIO_FILE
@@ -1531,18 +1502,17 @@ def main() -> None:
     audio_duration = probe_audio_duration(audio_path)
 
     if args.screenshot:
-        frame_rgb, season_w, season, sparkles, p_count, p_label, angle_deg = scene.render_frame(
-            args.time
+        frame_rgb, season_w, _season, _sparkles, _p_count, _p_label, _angle_deg = (
+            scene.render_frame(args.time)
         )
         lyrics.apply(frame_rgb, args.time, season_w)
         renderer.render_to_surface(frame_rgb, screen)
-        draw_hud(screen, font, season, sparkles, p_count, p_label, angle_deg, args.time)
         pygame.image.save(screen, args.screenshot)
         pygame.quit()
         return
 
     if args.export_mp4:
-        export_mp4(scene, renderer, lyrics, font, audio_path, Path(args.export_mp4), audio_duration)
+        export_mp4(scene, renderer, lyrics, audio_path, Path(args.export_mp4), audio_duration)
         pygame.quit()
         return
 
@@ -1581,12 +1551,11 @@ def main() -> None:
             if t_sec >= audio_duration:
                 break
 
-        frame_rgb, season_w, season, sparkles, p_count, p_label, angle_deg = scene.render_frame(
-            t_sec
+        frame_rgb, season_w, _season, _sparkles, _p_count, _p_label, _angle_deg = (
+            scene.render_frame(t_sec)
         )
         lyrics.apply(frame_rgb, t_sec, season_w)
         renderer.render_to_surface(frame_rgb, screen)
-        draw_hud(screen, font, season, sparkles, p_count, p_label, angle_deg, t_sec)
         pygame.display.flip()
 
         if not audio_active:
