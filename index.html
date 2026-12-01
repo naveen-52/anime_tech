@@ -36,6 +36,7 @@
       align-items: center;
       justify-content: center;
       overflow: hidden;
+      cursor: pointer;
     }
 
     video {
@@ -150,6 +151,7 @@
     const endingScreen = document.getElementById("endingScreen");
 
     let awaitingSoundTap = false;
+    let userActivated = false;
     let completed = false;
 
     function requestStageFullscreen() {
@@ -177,22 +179,27 @@
 
     async function startExperience() {
       completed = false;
+      userActivated = false;
       video.loop = false;
       video.controls = false;
       endingScreen.classList.remove("visible");
       endingScreen.setAttribute("aria-hidden", "true");
 
       try {
-        video.currentTime = 0;
+        if (video.readyState >= 1) {
+          video.currentTime = 0;
+        }
       } catch (_err) {
         // Ignore seek error before metadata loads
       }
 
       video.muted = false;
+      video.defaultMuted = false;
       video.volume = 1.0;
 
       try {
         await video.play();
+        if (userActivated || completed) return;
         if (!video.muted && !video.paused) {
           awaitingSoundTap = false;
           soundPrompt.classList.remove("visible");
@@ -201,6 +208,9 @@
       } catch (_err) {
         // Autoplay with sound was blocked by browser policy
       }
+
+      // Do not mute or show prompt if the user already tapped while initial play() was pending
+      if (userActivated || completed) return;
 
       awaitingSoundTap = true;
       soundPrompt.classList.add("visible");
@@ -212,34 +222,64 @@
       }
     }
 
-    async function handleUserInteraction() {
+    function handleUserInteraction() {
       if (completed) return;
-      requestStageFullscreen();
+      userActivated = true;
 
-      if (awaitingSoundTap || video.paused || video.muted) {
-        const needsRestartWithSound = awaitingSoundTap || video.muted;
-        awaitingSoundTap = false;
-        soundPrompt.classList.remove("visible");
-        video.muted = false;
-        video.volume = 1.0;
-        if (needsRestartWithSound) {
-          video.currentTime = 0;
-        }
+      const needsSoundStart = awaitingSoundTap || video.muted || video.paused;
+      const wasMutedPreview = awaitingSoundTap || video.muted;
+
+      awaitingSoundTap = false;
+      soundPrompt.classList.remove("visible");
+
+      // Unmute and play synchronously inside user gesture BEFORE requesting fullscreen
+      video.muted = false;
+      video.defaultMuted = false;
+      video.volume = 1.0;
+
+      if (wasMutedPreview && video.readyState >= 1 && video.currentTime > 0.35) {
         try {
-          await video.play();
+          video.currentTime = 0;
         } catch (_err) {
-          awaitingSoundTap = true;
-          soundPrompt.classList.add("visible");
+          // Ignore seek errors
         }
       }
+
+      if (needsSoundStart) {
+        const playPromise = video.play();
+        if (playPromise && typeof playPromise.then === "function") {
+          playPromise
+            .then(() => {
+              if (video.muted || video.paused) {
+                awaitingSoundTap = true;
+                soundPrompt.classList.add("visible");
+              }
+            })
+            .catch(() => {
+              awaitingSoundTap = true;
+              soundPrompt.classList.add("visible");
+            });
+        }
+      }
+
+      requestStageFullscreen();
     }
+
+    document.addEventListener("fullscreenchange", () => {
+      if (completed || !userActivated) return;
+      if (video.muted || video.paused) {
+        video.muted = false;
+        video.volume = 1.0;
+        video.play().catch(() => {});
+      }
+    });
 
     video.addEventListener("ended", () => {
       video.pause();
       showEnding();
     });
 
-    document.addEventListener("click", handleUserInteraction);
+    stage.addEventListener("click", handleUserInteraction);
     document.addEventListener("keydown", (event) => {
       if (event.key === "Enter" || event.key === " ") {
         handleUserInteraction();
