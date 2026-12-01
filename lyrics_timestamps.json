@@ -1,0 +1,121 @@
+{
+  "audio_file": "new_snowman_audio.mpeg",
+  "container_format": "mp3",
+  "duration_sec": 34.08,
+  "decoded_audio_duration_sec": 34.068979,
+  "target_fps": 30,
+  "target_frames": 1023,
+  "sample_rate_hz": 48000,
+  "channels": 2,
+  "lyrics": [
+    {
+      "index": 7,
+      "start": 1.58,
+      "end": 5.84,
+      "text": "I want you to know that I'm never leaving",
+      "display_lines": [
+        "I want you to know",
+        "that I'm never leaving"
+      ],
+      "notes": "Follows 1.58s instrumental intro; vocal onset 'I want' at 1.60s, ends after 'leaving' at 5.82s."
+    },
+    {
+      "index": 8,
+      "start": 5.86,
+      "end": 9.36,
+      "text": "'Cause I'm Mrs. Snow, 'til death we'll be freezing, yeah",
+      "display_lines": [
+        "'Cause I'm Mrs. Snow, 'til death",
+        "we'll be freezing, yeah"
+      ],
+      "notes": "Vocal onset ''Cause' at 5.88s, finishes 'yeah' at 9.34s."
+    },
+    {
+      "index": 9,
+      "start": 9.42,
+      "end": 12.40,
+      "text": "You are my home, my home for all seasons",
+      "display_lines": [
+        "You are my home,",
+        "my home for all seasons"
+      ],
+      "notes": "Vocal onset 'You' at 9.44s, finishes 'seasons' at 12.36s."
+    },
+    {
+      "index": 10,
+      "start": 12.46,
+      "end": 15.14,
+      "text": "So come on, let's go",
+      "display_lines": [
+        "So come on, let's go"
+      ],
+      "notes": "Vocal onset 'So' at 12.48s, sustained 'go' ends cleanly at 15.12s before brief breath gap."
+    },
+    {
+      "index": 11,
+      "start": 15.28,
+      "end": 19.30,
+      "text": "Let's go below zero, and hide from the sun",
+      "display_lines": [
+        "Let's go below zero,",
+        "and hide from the sun"
+      ],
+      "notes": "Vocal onset 'Let's' at 15.30s, finishes 'sun' at 19.26s."
+    },
+    {
+      "index": 12,
+      "start": 19.34,
+      "end": 22.88,
+      "text": "I'll love you forever, where we'll have some fun",
+      "display_lines": [
+        "I'll love you forever,",
+        "where we'll have some fun"
+      ],
+      "notes": "Vocal onset 'I'll' at 19.36s, finishes 'fun' at 22.84s."
+    },
+    {
+      "index": 13,
+      "start": 22.98,
+      "end": 26.70,
+      "text": "Yes, let's hit the North Pole and live happily",
+      "display_lines": [
+        "Yes, let's hit the North Pole",
+        "and live happily"
+      ],
+      "notes": "Vocal onset 'Yes' at 23.00s, finishes 'happily' at 26.68s."
+    },
+    {
+      "index": 14,
+      "start": 26.74,
+      "end": 29.54,
+      "text": "Please don't cry no tears now, it's Christmas, baby",
+      "display_lines": [
+        "Please don't cry no tears now,",
+        "it's Christmas, baby"
+      ],
+      "notes": "Vocal onset 'Please' at 26.74s, finishes 'baby' by 29.50s."
+    },
+    {
+      "index": 15,
+      "start": 29.58,
+      "end": 33.40,
+      "text": "My snowman and me, eh",
+      "display_lines": [
+        "My snowman and me, eh"
+      ],
+      "notes": "Vocal onset 'My' at 29.60s, 'eh' finishes at 33.28s-33.36s; a clipped 'My...' pickup of the next repeat begins at 33.88s right before cutoff at 34.07s and is not displayed."
+    }
+  ],
+  "instrumental_gaps": [
+    {
+      "start": 0.0,
+      "end": 1.58,
+      "description": "Opening piano/snare/brass turnaround before the chorus"
+    },
+    {
+      "start": 33.40,
+      "end": 34.08,
+      "description": "Ending chord tail (with 0.19s clipped pickup at 33.88s)"
+    }
+  ]
+}
