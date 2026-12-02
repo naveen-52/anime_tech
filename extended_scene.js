@@ -418,7 +418,7 @@
           this.zenithDark[idx] = zDark;
           this.hillMistK[idx] = mistK;
 
-          const glowD = Math.hypot((wx - 68.0) / 46.0, (wy - 48.0) / 30.0);
+          const glowD = Math.hypot((wx - 68.0) / 40.0, (wy - 48.0) / 30.0);
           this.horizonGlow[idx] = Math.max(0.0, 1.0 - glowD) ** 2;
 
           if (wy >= hillTopCol[gx] && wy < HORIZON_Y) {
@@ -459,11 +459,12 @@
 
             const dapple = fbm(NOISE_DAPPLE, wx * 0.14, wy * 0.26, 3);
             const diag = (wx - 46.0) / 38.0 + (wy - 128.0) / 18.0;
-            // Extend canopy shadow cleanly around trunk base (x=78..148) then open up to sunlight
-            const cxSh = wx <= 135 ? 78.0 : 124.0;
-            const cwSh = wx <= 135 ? 38.0 : 34.0;
-            const canopyShadow = Math.exp(-(((wx - cxSh) / cwSh) ** 2 + ((wy - 134.0) / 12.5) ** 2));
-            const shadeBias = 0.14 + 0.62 * canopyShadow + 0.24 * smoothstep(diag * 0.55) * (wx >= 0 && wx <= 135 ? 1.0 : 0.45);
+            // Smooth continuous canopy shadow matching lakeside.py across x=0 and x=135 with zero step jump
+            const shadowL = Math.exp(-(((wx - 78.0) / 38.0) ** 2 + ((wy - 134.0) / 12.5) ** 2));
+            const shadowR = 0.72 * Math.exp(-(((wx - 142.0) / 26.0) ** 2 + ((wy - 130.0) / 11.0) ** 2));
+            const canopyShadow = Math.max(shadowL, shadowR);
+            const diagFade = 1.0 - 0.55 * smoothstep((wx - 142.0) / 36.0) - 0.55 * smoothstep((-wx - 10.0) / 36.0);
+            const shadeBias = 0.14 + 0.62 * canopyShadow + 0.24 * smoothstep(diag * 0.55) * Math.max(0.35, diagFade);
             this.grassBaseLit[idx] = smoothstep((dapple - shadeBias + 0.24) / 0.16);
             this.grassBlades[idx] = 0.86 + 0.24 * fbm(NOISE_FOLIAGE, wx * 0.7, wy * 0.25, 2);
 
@@ -488,7 +489,7 @@
             }
           }
 
-          // Volumetric sunbeams subtly reaching side water/meadow near sun side
+          // Volumetric sunbeams matching lakeside.py
           const ang = Math.atan2(wy - 8.0, wx - 46.0);
           const ray1 = 0.5 + 0.5 * Math.sin(ang * 15.0 + 0.7);
           const ray2 = 0.5 + 0.5 * Math.sin(ang * 23.0 - 0.3);
@@ -496,10 +497,10 @@
             smoothstep((ray1 * 0.65 + ray2 * 0.35 - 0.44) / 0.34) *
             smoothstep((wy - 16.0) / 18.0) *
             (1.0 - smoothstep((wy - 86.0) / 28.0)) *
-            smoothstep((wx + 12.0) / 28.0) *
+            smoothstep((wx - 40.0) / 22.0) *
             (1.0 - smoothstep((wx - 96.0) / 24.0));
 
-          // --- Extended Trunk, Forked Boughs, Limbs & Curved Willow Foliage ---
+          // --- Extended Trunk, Forked Boughs, Both-Side Limbs & Curved Willow Foliage ---
           const flare = 14.5 * smoothstep((wy - 92.0) / 30.0);
           const heightTaper = 3.6 * smoothstep((78.0 - wy) / 76.0);
           const barkEdge = 2.1 * (fbm(NOISE_BARK, wx * 0.22, wy * 0.12, 2) - 0.5);
@@ -509,7 +510,7 @@
           const forkShoulder = 32.0 + 6.5 * clamp((wx - 126.0) / 8.0, 0.0, 1.0);
           const isTrunk = wx >= trunkLeft && wx <= trunkRight && wy <= trunkBot && wy >= forkShoulder;
 
-          // Center branch extension to left (x < 0) & upper crown bough (y < 37) & rightward limbs (x >= 134)
+          // Center branch extension + upper crown bough + balanced left & right arching limbs
           const uMainL = clamp((118.0 - wx) / 118.0, 0.0, 1.0);
           const byMain =
             wx >= 0
@@ -519,24 +520,33 @@
             wx >= 0
               ? 4.2 * (1.0 - 0.72 * uMainL)
               : Math.max(0.0, 1.18 * (1.0 - -wx / 16.0));
-          const leftBranch = wx >= -14.0 && wx <= 0.5 && Math.abs(wy - byMain) <= brMain;
+          const leftBranch = wx >= -14.0 && wx <= 126.0 && Math.abs(wy - byMain) <= brMain;
 
           const boughRCx = 128.0 + 0.12 * Math.max(0.0, 36.0 - wy) + 1.4 * Math.sin(wy * 0.11);
           const boughRHw = 3.2 * (1.0 - 0.48 * clamp((36.0 - wy) / 36.0, 0.0, 1.0));
           const crownBoughR = wy <= 37.0 && Math.abs(wx - boughRCx) <= boughRHw;
 
+          const by2L = 36.0 - 28.0 * smoothstep((123.0 - wx) / 78.0) + 1.4 * Math.sin(wx * 0.09);
+          const br2L = 2.8 * (1.0 - 0.60 * clamp((123.0 - wx) / 120.0, 0.0, 1.0));
+          const upperBranchL = wx >= 28.0 && wx <= 126.0 && Math.abs(wy - by2L) <= br2L;
+
           const byDroopL = 16.0 + 18.0 * smoothstep((36.0 - wx) / 34.0) + 1.1 * Math.sin(wx * 0.15);
-          const leftDroop = wx >= -14.0 && wx <= 0.5 && Math.abs(wy - byDroopL) <= Math.max(0.0, 1.0 * (1.0 - -wx / 16.0));
+          const leftDroop = wx >= -14.0 && wx <= 38.0 && Math.abs(wy - byDroopL) <= (wx >= 0 ? 1.0 : Math.max(0.0, 1.0 * (1.0 - -wx / 16.0)));
 
-          const byR1 = 44.0 - 11.0 * smoothstep((wx - 130.0) / 22.0) + 0.26 * Math.max(0, wx - 144.0) + 0.8 * Math.sin(wx * 0.14);
-          const brR1 = 2.4 * (1.0 - 0.70 * clamp((wx - 130.0) / 38.0, 0.0, 1.0));
-          const rightLimb1 = wx >= 130.0 && wx <= 168.0 && Math.abs(wy - byR1) <= brR1;
+          // Rich right-side limbs matching left canopy fullness (x=128..184)
+          const byR1 = 44.0 - 11.0 * smoothstep((wx - 129.0) / 22.0) + 0.28 * Math.max(0, wx - 144.0) + 0.9 * Math.sin(wx * 0.14);
+          const brR1 = 2.4 * (1.0 - 0.68 * clamp((wx - 129.0) / 50.0, 0.0, 1.0));
+          const rightLimb1 = wx >= 129.0 && wx <= 179.0 && Math.abs(wy - byR1) <= brR1;
 
-          const byR2 = 22.0 - 10.0 * smoothstep((wx - 129.0) / 22.0) + 0.18 * Math.max(0, wx - 146.0) + 0.9 * Math.sin(wx * 0.11);
-          const brR2 = 1.9 * (1.0 - 0.68 * clamp((wx - 129.0) / 34.0, 0.0, 1.0));
-          const rightLimb2 = wx >= 129.0 && wx <= 163.0 && Math.abs(wy - byR2) <= brR2;
+          const byR2 = 22.0 - 11.0 * smoothstep((wx - 128.0) / 24.0) + 0.24 * Math.max(0, wx - 148.0) + 0.9 * Math.sin(wx * 0.11);
+          const brR2 = 2.0 * (1.0 - 0.68 * clamp((wx - 128.0) / 48.0, 0.0, 1.0));
+          const rightLimb2 = wx >= 128.0 && wx <= 176.0 && Math.abs(wy - byR2) <= brR2;
 
-          const isWood = isTrunk || leftBranch || crownBoughR || leftDroop || rightLimb1 || rightLimb2;
+          const byR3 = 14.0 - 10.0 * smoothstep((wx - 130.0) / 26.0) + 0.16 * Math.max(0, wx - 148.0);
+          const brR3 = 1.4 * (1.0 - 0.65 * clamp((wx - 130.0) / 38.0, 0.0, 1.0));
+          const rightLimb3 = wx >= 130.0 && wx <= 166.0 && Math.abs(wy - byR3) <= brR3;
+
+          const isWood = isTrunk || leftBranch || crownBoughR || upperBranchL || leftDroop || rightLimb1 || rightLimb2 || rightLimb3;
           if (isWood) {
             this.isWood[idx] = 1;
             const bark = fbm(NOISE_BARK, wx * 0.55, wy * 0.14, 3);
@@ -544,19 +554,20 @@
             this.woodShade[idx] = clamp(bark * 0.65 + barkLight, 0.0, 1.0);
           }
 
-          // Twigs near extended limbs
+          // Twigs near extended limbs on both sides
           const twigWave = fbm(NOISE_BARK, wx * 0.62, wy * 0.48, 2);
           const nearRightLimb =
-            (wx >= 130.0 && wx <= 170.0 && Math.abs(wy - byR1) <= brR1 + 5.5) ||
-            (wx >= 129.0 && wx <= 165.0 && Math.abs(wy - byR2) <= brR2 + 5.0);
+            (wx >= 128.0 && wx <= 182.0 && Math.abs(wy - byR1) <= brR1 + 6.0) ||
+            (wx >= 128.0 && wx <= 178.0 && Math.abs(wy - byR2) <= brR2 + 5.5) ||
+            (wx >= 130.0 && wx <= 168.0 && Math.abs(wy - byR3) <= brR3 + 4.5);
           const nearLeftLimb =
-            (wx >= -18.0 && wx <= 0.5 && Math.abs(wy - byMain) <= brMain + 6.0) ||
-            (wx >= -16.0 && wx <= 0.5 && Math.abs(wy - byDroopL) <= 5.0);
+            (wx >= -18.0 && wx <= 126.0 && Math.abs(wy - byMain) <= brMain + 6.5) ||
+            (wx >= -16.0 && wx <= 40.0 && Math.abs(wy - byDroopL) <= 5.0);
           if ((nearRightLimb || nearLeftLimb) && wy >= -12 && twigWave > 0.65 && !isWood) {
             this.isTwigs[idx] = 1;
           }
 
-          // Willow Canopy & Curved Hanging Vines seamlessly continuing at x=0, x=135, y=0
+          // Willow Canopy & Curved Hanging Vines on BOTH sides of the tree
           const canopyNoise = fbm(NOISE_FOLIAGE, wx * 0.15, wy * 0.15, 3);
           const fineLeaf = fbm(NOISE_DAPPLE, wx * 0.48, wy * 0.30, 2);
           const airNoise = fbm(NOISE_FOLIAGE, wx * 0.09 + 4.2, wy * 0.11 + 1.7, 3);
@@ -587,40 +598,64 @@
               wy >= vStart &&
               wy <= vStart + vLen * 0.88 &&
               wx >= -26.0;
-          } else if (wx >= BASE_W - 1.5) {
-            const rFade = smoothstep((wx - 140.0) / 32.0);
-            const capLimR = (28.0 + 11.0 * canopyNoise) * (1.0 - 0.85 * rFade) - 14.0 * smoothstep((wx - 158.0) / 14.0);
-            const topArchR = wy >= -34.0 + 24.0 * rFade;
+          } else if (wx >= 122.0) {
+            // Right side of trunk (x=122..186) matches lakeside.py right_drape cleanly and fans outward with lush leaves
+            const rightDrapeIn = 24.0 * smoothstep((wx - 122.0) / 14.0);
+            const rFade = smoothstep((wx - 144.0) / 40.0);
+            const capLimR = (28.0 + rightDrapeIn + 10.0 * canopyNoise) * (1.0 - 0.85 * rFade) - 16.0 * smoothstep((wx - 168.0) / 16.0);
+            const topArchR = wy >= -34.0 + 22.0 * rFade;
             const nearRightBranch =
-              Math.abs(wy - byR1) <= brR1 + 9.0 ||
-              Math.abs(wy - byR2) <= brR2 + 8.5 ||
-              Math.abs(wx - boughRCx) <= 10.0;
+              Math.abs(wy - byR1) <= brR1 + 10.5 ||
+              Math.abs(wy - byR2) <= brR2 + 9.5 ||
+              Math.abs(wy - byR3) <= brR3 + 8.0 ||
+              Math.abs(wx - boughRCx) <= 11.0;
             const airKeepR = nearRightBranch ? airNoise > 0.24 : airNoise > 0.44;
-            inCanopy = wx <= 176.0 && topArchR && wy <= capLimR && airKeepR;
+            inCanopy = wx <= 186.0 && topArchR && wy <= capLimR && airKeepR;
 
-            const vStartR = 24.0 + 0.20 * Math.max(0, wx - 135.0);
+            const vStartR = 26.0 + 0.16 * Math.max(0, wx - 126.0);
             const dropR = Math.max(0.0, wy - vStartR);
             const swayR = 2.4 * smoothstep(dropR / 24.0) + 1.1 * Math.sin(dropR * 0.17 - wx * 0.24);
             const curvyX = wx - swayR;
             const sw = sampleBilinear(NOISE_FOLIAGE, curvyX * 0.78, wy * 0.04 + 7.0);
             const sc = Math.sin(curvyX * 1.45 + sw * 4.5) > 0.38 || Math.cos(curvyX * 0.98 - sw * 3.0) > 0.66;
             const lenVar = 0.62 + 0.38 * Math.sin(curvyX * 0.43 + sw * 3.1);
-            const vLenR = (16.0 + 24.0 * sw) * lenVar * Math.max(0.0, 1.0 - Math.max(0, wx - 136.0) / 34.0);
-            const inVineR = sc && wy >= vStartR && wy <= vStartR + vLenR && wx >= 135.0 && wx <= 170.0;
+            const rEnv = Math.max(0.0, 1.0 - Math.max(0, wx - 144.0) / 38.0);
+            const vLenR = (18.0 + 30.0 * sw) * lenVar * rEnv;
+            const inVineR = sc && wy >= vStartR && wy <= vStartR + vLenR && wx >= 126.0 && wx <= 180.0;
             vineMask = inVineR && fineLeaf > 0.34;
             bareTendril =
               Math.sin(curvyX * 1.32 + sw * 4.8) > 0.76 &&
               wy >= vStartR &&
               wy <= vStartR + vLenR * 0.88 &&
-              wx >= 135.0 &&
-              wx <= 168.0;
-          } else if (wy < 1.0) {
-            // Tall portrait mobile overhead crown: seamless across x=0..135 at y=0
+              wx >= 126.0 &&
+              wx <= 178.0;
+          } else {
+            // Center fallback geometry (x in [0..122)) rendered when video buffers or portrait top (y < 0)
             const hole1 = Math.hypot((wx - 27.0) / 8.5, (wy - 16.0) / 7.5);
-            const inSkyHole = hole1 < 0.85 + 0.25 * canopyNoise;
-            const crownTop = -34.0 + 0.0028 * ((wx - 72.0) ** 2) - 8.0 * canopyNoise;
-            const airKeepT = Math.abs(wx - boughRCx) <= 12.0 ? airNoise > 0.24 : airNoise > 0.44;
-            inCanopy = wx >= 0.0 && wx <= BASE_W && wy >= crownTop && wy <= 4.0 && !inSkyHole && airKeepT;
+            const hole2 = Math.hypot((wx - 14.0) / 6.5, (wy - 25.0) / 5.5);
+            const inSkyHole = hole1 < 0.85 + 0.25 * canopyNoise || hole2 < 0.80 + 0.22 * canopyNoise;
+            const leftFactor = Math.max(0.0, 1.0 - wx / 50.0);
+            const capLimC = wx < 52.0 ? Math.max(byMain + 4.5, 26.0 + 31.0 * (leftFactor ** 1.08)) : byMain + 5.0;
+            const archClear = wx >= 50.0 && wx <= 116.0 && wy >= byMain + 1.5;
+            const crownTop = wy < 1.0 ? -34.0 + 0.0028 * ((wx - 72.0) ** 2) - 8.0 * canopyNoise : -100.0;
+            const nearCenterWood =
+              Math.abs(wy - byMain) <= brMain + 11.0 ||
+              Math.abs(wy - by2L) <= br2L + 10.5 ||
+              Math.abs(wy - byDroopL) <= 8.0;
+            const airKeepC = nearCenterWood ? airNoise > 0.24 : airNoise > 0.44;
+            inCanopy = wy >= crownTop && wy <= capLimC + 9.0 * canopyNoise && !inSkyHole && !archClear && airKeepC;
+
+            const vStartC = wx < 50.0 ? 24.0 + 4.0 * Math.sin(wx * 0.14) : byMain + 1.0;
+            const dropC = Math.max(0.0, wy - vStartC);
+            const swayC = wx < 54.0 ? -2.8 * smoothstep(dropC / 28.0) + 1.4 * Math.sin(dropC * 0.15 + wx * 0.21) : 1.6 * smoothstep(dropC / 20.0) + 0.9 * Math.sin(dropC * 0.19 - wx * 0.28);
+            const curvyX = wx - swayC;
+            const sw = sampleBilinear(NOISE_FOLIAGE, curvyX * 0.78, wy * 0.04 + 7.0);
+            const sc = Math.sin(curvyX * 1.45 + sw * 4.5) > 0.38 || Math.cos(curvyX * 0.98 - sw * 3.0) > 0.66;
+            const lenVar = 0.62 + 0.38 * Math.sin(curvyX * 0.43 + sw * 3.1);
+            const vLenC = wx < 50.0 ? (24.0 + 44.0 * sw * Math.max(0.0, 1.0 - wx / 56.0)) * lenVar : (9.0 + 16.0 * sw) * lenVar;
+            const swingClear = wx >= 58.0 && wx <= 104.0 && wy > vStartC + 12.0;
+            vineMask = sc && wy >= vStartC && wy <= vStartC + vLenC && !swingClear && fineLeaf > 0.34;
+            bareTendril = Math.sin(curvyX * 1.32 + sw * 4.8) > 0.76 && wy >= vStartC && wy <= vStartC + vLenC * 0.88 && !swingClear;
           }
 
           if (bareTendril) this.bareTendril[idx] = 1;
@@ -716,7 +751,7 @@
       }
     }
 
-    renderToImageData(tSec, mainData, hazeData, bloomData) {
+    renderToImageData(tSec, mainData, hazeData, bloomData, skipCenter = true) {
       const { w, phase } = seasonState(tSec);
       const leafage =
         phase < 1.05
@@ -761,7 +796,7 @@
         for (let gx = 0; gx < gw; gx++) {
           const wx = this.xMin + gx;
           // Skip interior area hidden behind <video> EXCEPT rows [0..76] if any vertical reflection needs them
-          const skipPixel = this._insideCenterSkipped(wx, wy) && (wy < 0 || wy >= HORIZON_Y);
+          const skipPixel = skipCenter && this._insideCenterSkipped(wx, wy) && (wy < 0 || wy >= HORIZON_Y);
           if (skipPixel) continue;
 
           const i = gy * gw + gx;
@@ -817,14 +852,17 @@
         }
       }
 
-      // 2. Water reflections + Ripples + Foreground Grass + Snow + Trees
+      // 2. Water reflections + Ripples + Foreground Grass + Snow + Trees (with gentle wind sway)
+      const swayShift = Math.round(1.1 * Math.sin(tSec * 1.15));
       for (let gy = 0; gy < gh; gy++) {
         const wy = this.yMin + gy;
         const wobble = Math.round(1.3 * Math.sin(wy * 0.85 + tSec * 2.1));
+        const swayDepth = clamp((wy - 14.0) / 56.0, 0.0, 1.0);
+        const gxShift = swayDepth > 0.32 ? swayShift : 0;
 
         for (let gx = 0; gx < gw; gx++) {
           const wx = this.xMin + gx;
-          if (this._insideCenterSkipped(wx, wy)) continue;
+          if (skipCenter && this._insideCenterSkipped(wx, wy)) continue;
 
           const i = gy * gw + gx;
           const o = i * 3;
@@ -895,6 +933,8 @@
           }
 
           // Wood & Twigs
+          const fSrcGx = clamp(gx - gxShift, 0, gw - 1);
+          const fi = gy * gw + fSrcGx;
           if (this.isWood[i]) {
             const ws = this.woodShade[i];
             r = 0.14 * (1.0 - ws) + 0.34 * ws;
@@ -907,7 +947,7 @@
               r = r * (1.0 - k) + 0.18 * k;
               g = g * (1.0 - k) + 0.13 * k;
               b = b * (1.0 - k) + 0.09 * k;
-            } else if (this.bareTendril[i]) {
+            } else if (this.bareTendril[fi]) {
               const k = 0.70 * tVis;
               r = r * (1.0 - k) + 0.36 * k;
               g = g * (1.0 - k) + 0.34 * k;
@@ -915,14 +955,15 @@
             }
           }
 
-          // Canopy foliage
-          if (leafage > 0.02 && this.foliageBase[i] > 0.0) {
+          // Canopy foliage with matching wind sway + sunlit shimmer
+          if (leafage > 0.02 && this.foliageBase[fi] > 0.0) {
             if (this.foliageOrder[i] < 0.15 + 0.85 * leafage) {
-              const fa = this.foliageBase[i] * (0.35 + 0.65 * leafage);
+              const fa = this.foliageBase[fi] * (0.35 + 0.65 * leafage);
               if (fa > 0.18) {
                 let a = smoothstep((fa - 0.18) / 0.32);
                 if (this.isWood[i]) a *= 0.62;
-                const ll = this.leafLuma[i];
+                const windShimmer = 0.06 * sunStrength * Math.sin(tSec * 1.55 + wy * 0.10 + wx * 0.07);
+                const ll = clamp(this.leafLuma[i] + windShimmer, 0.0, 1.0);
                 const t1 = smoothstep(ll / 0.52);
                 const t2 = smoothstep((ll - 0.48) / 0.44);
                 let lr = leafDark[0] * (1.0 - t1) + leafMid[0] * t1;
@@ -986,7 +1027,7 @@
           );
           const wx = this.xMin + gx;
           const wy = this.yMin + gy;
-          if (this._insideCenterSkipped(wx, wy)) continue;
+          if (skipCenter && this._insideCenterSkipped(wx, wy)) continue;
           const o = (gy * gw + gx) * 3;
           rgb[o] = rgb[o] * 0.18 + 0.95 * 0.82;
           rgb[o + 1] = rgb[o + 1] * 0.18 + 0.98 * 0.82;
@@ -1006,7 +1047,7 @@
           const sway = this.leafAmp[k] * Math.sin(lt * this.leafFreq[k] + this.leafPhase[k]);
           const wx = Math.round(this.leafX0[k] + sway + this.leafDrift[k] * prog);
           if (wx < this.xMin || wx >= this.xMax || wy < this.yMin || wy >= this.yMax) continue;
-          if (this._insideCenterSkipped(wx, wy)) continue;
+          if (skipCenter && this._insideCenterSkipped(wx, wy)) continue;
           const gx = wx - this.xMin;
           const gy = wy - this.yMin;
           const o = (gy * gw + gx) * 3;
@@ -1033,7 +1074,7 @@
         const basePy = gy * CELL_SIZE;
         for (let gx = 0; gx < gw; gx++) {
           const wx = this.xMin + gx;
-          if (this._insideCenterSkipped(wx, wy)) continue;
+          if (skipCenter && this._insideCenterSkipped(wx, wy)) continue;
 
           const i = gy * gw + gx;
           const o = i * 3;

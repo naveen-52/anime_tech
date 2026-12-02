@@ -422,7 +422,9 @@ class LakesideScene:
         # 3. Precompute static meadow dapple, cohesive diagonal canopy shadow, & leaf litter mask
         dapple = fbm(self.noise_dapple, XX * 0.14, YY * 0.26, 3)
         diag = (XX - 46.0) / 38.0 + (YY - 128.0) / 18.0
-        canopy_shadow = np.exp(-(((XX - 78.0) / 38.0) ** 2 + ((YY - 134.0) / 12.5) ** 2))
+        canopy_shadow_l = np.exp(-(((XX - 78.0) / 38.0) ** 2 + ((YY - 134.0) / 12.5) ** 2))
+        canopy_shadow_r = 0.72 * np.exp(-(((XX - 142.0) / 26.0) ** 2 + ((YY - 130.0) / 11.0) ** 2))
+        canopy_shadow = np.maximum(canopy_shadow_l, canopy_shadow_r)
         shade_bias = 0.14 + 0.62 * canopy_shadow + 0.24 * smoothstep(diag * 0.55)
         self.grass_base_lit = smoothstep((dapple - shade_bias + 0.24) / 0.16)
         self.grass_blades = 0.86 + 0.24 * fbm(self.noise_foliage, XX * 0.7, YY * 0.25, 2)
@@ -504,32 +506,55 @@ class LakesideScene:
         by_droop_l = 16.0 + 18.0 * smoothstep((36.0 - XX) / 34.0) + 1.1 * np.sin(XX * 0.15)
         fork_droop_l = (XX >= 2.0) & (XX <= 38.0) & (np.abs(YY - by_droop_l) <= 1.0) & (~sky_hole)
 
+        # Rightward limbs emerging organically from the trunk toward x=135+ (continued in extended view)
+        by_r1 = 44.0 - 11.0 * smoothstep((XX - 129.0) / 22.0) + 0.26 * np.maximum(0.0, XX - 144.0) + 0.8 * np.sin(XX * 0.14)
+        br_r1 = 2.4 * (1.0 - 0.70 * np.clip((XX - 129.0) / 42.0, 0.0, 1.0))
+        right_limb1 = (XX >= 129.0) & (np.abs(YY - by_r1) <= br_r1)
+
+        by_r2 = 22.0 - 10.0 * smoothstep((XX - 128.0) / 22.0) + 0.18 * np.maximum(0.0, XX - 146.0) + 0.9 * np.sin(XX * 0.11)
+        br_r2 = 1.9 * (1.0 - 0.68 * np.clip((XX - 128.0) / 38.0, 0.0, 1.0))
+        right_limb2 = (XX >= 128.0) & (np.abs(YY - by_r2) <= br_r2)
+
         # Fine bare winter twigs branching organically near limbs
         twig_wave = fbm(self.noise_bark, XX * 0.62, YY * 0.48, 2)
         near_limb = (
             (np.abs(YY - by) <= br + 7.5)
             | (np.abs(YY - by2) <= br2 + 6.5)
             | (np.abs(YY - by_droop_l) <= 5.0)
-            | ((YY <= 22.0) & (XX >= 38.0) & (XX <= 126.0))
+            | ((XX >= 128.0) & ((np.abs(YY - by_r1) <= br_r1 + 5.5) | (np.abs(YY - by_r2) <= br_r2 + 5.0)))
+            | ((YY <= 22.0) & (XX >= 38.0) & (XX <= 135.0))
         )
-        twig_zone = near_limb & (YY >= 1.0) & (XX <= 133.0) & (twig_wave > 0.65) & (~sky_hole)
+        twig_zone = near_limb & (YY >= 1.0) & (twig_wave > 0.65) & (~sky_hole)
 
         self.is_wood = (
-            self.is_trunk | main_arch | crown_bough_r | upper_branch | fork1 | fork2 | fork3 | fork_droop_l
+            self.is_trunk
+            | main_arch
+            | crown_bough_r
+            | upper_branch
+            | fork1
+            | fork2
+            | fork3
+            | fork_droop_l
+            | right_limb1
+            | right_limb2
         )
         self.is_twigs = twig_zone & (~self.is_wood)
         bark = fbm(self.noise_bark, XX * 0.55, YY * 0.14, 3)
         bark_light = smoothstep((122.0 - XX) / 10.0) * 0.38
         self.wood_shade = np.clip(bark * 0.65 + bark_light, 0.0, 1.0)[..., None]
 
-        # 6. Organic layered willow canopy & curved drooping willow strands
+        # 6. Organic layered willow canopy & curved drooping willow strands on BOTH sides
         arch_top = self.branch_y(XX) + 4.5
         left_factor = np.maximum(0.0, 1.0 - XX / 50.0)
         left_drape = 31.0 * (left_factor ** 1.08)
-        canopy_limit = np.where(XX < 52.0, np.maximum(arch_top, 26.0 + left_drape), arch_top + 5.0)
-        right_trim = (XX >= 122.0) & (YY >= 26.0 + 11.0 * canopy_noise)
-        in_canopy_zone = (YY <= canopy_limit + 9.0 * canopy_noise) & (~sky_hole) & (~right_trim)
-        arch_clear = (XX >= 50.0) & (XX <= 112.0) & (YY >= self.branch_y(XX) + 1.5)
+        right_drape = 24.0 * smoothstep((XX - 122.0) / 14.0)
+        canopy_limit = np.where(
+            XX < 52.0,
+            np.maximum(arch_top, 26.0 + left_drape),
+            np.where(XX >= 122.0, 28.0 + right_drape, arch_top + 5.0),
+        )
+        in_canopy_zone = (YY <= canopy_limit + 9.0 * canopy_noise) & (~sky_hole)
+        arch_clear = (XX >= 50.0) & (XX <= 116.0) & (YY >= self.branch_y(XX) + 1.5)
 
         # Break canopy into organic clusters around branches with subtle sky air pockets
         near_wood_band = (
@@ -538,6 +563,7 @@ class LakesideScene:
             | (np.abs(YY - by3) <= 8.5)
             | (np.abs(YY - by_droop_l) <= 8.0)
             | (np.abs(XX - bough_r_cx) <= 11.0)
+            | ((XX >= 126.0) & ((np.abs(YY - by_r1) <= 10.0) | (np.abs(YY - by_r2) <= 9.0)))
         )
         cluster_keep = np.where(
             near_wood_band,
@@ -551,13 +577,21 @@ class LakesideScene:
             0.0,
         )
 
-        # Curved, naturally swaying willow strands of staggered lengths (no ruler-straight vertical lines)
-        vine_start = np.where(XX < 50.0, 24.0 + 4.0 * np.sin(XX * 0.14), self.branch_y(XX) + 1.0)
+        # Curved, naturally swaying willow strands of staggered lengths on both sides
+        vine_start = np.where(
+            XX < 50.0,
+            24.0 + 4.0 * np.sin(XX * 0.14),
+            np.where(XX >= 126.0, 26.0 + 0.20 * (XX - 126.0), self.branch_y(XX) + 1.0),
+        )
         drop = np.maximum(0.0, YY - vine_start)
         sway_bend = np.where(
             XX < 54.0,
             -2.8 * smoothstep(drop / 28.0) + 1.4 * np.sin(drop * 0.15 + XX * 0.21),
-            1.6 * smoothstep(drop / 20.0) + 0.9 * np.sin(drop * 0.19 - XX * 0.28),
+            np.where(
+                XX >= 126.0,
+                2.4 * smoothstep(drop / 24.0) + 1.1 * np.sin(drop * 0.17 - XX * 0.24),
+                1.6 * smoothstep(drop / 20.0) + 0.9 * np.sin(drop * 0.19 - XX * 0.28),
+            ),
         )
         curvy_x = XX - sway_bend
         strand_wave = sample_bilinear(self.noise_foliage, curvy_x * 0.78, YY * 0.04 + 7.0)
@@ -568,14 +602,17 @@ class LakesideScene:
         vine_len = np.where(
             XX < 50.0,
             (24.0 + 44.0 * strand_wave * np.maximum(0.0, 1.0 - XX / 56.0)) * len_var,
-            (9.0 + 16.0 * strand_wave) * len_var,
+            np.where(
+                XX >= 126.0,
+                (18.0 + 26.0 * strand_wave) * len_var,
+                (9.0 + 16.0 * strand_wave) * len_var,
+            ),
         )
         swing_clear = (XX >= 58.0) & (XX <= 104.0) & (YY > vine_start + 12.0)
         in_vine = (
             strand_col
             & (YY >= vine_start)
             & (YY <= vine_start + vine_len)
-            & (XX <= 119.0)
             & (~swing_clear)
         )
         self.vine_mask = in_vine & (fine_leaf > 0.34)
@@ -583,7 +620,6 @@ class LakesideScene:
             (np.sin(curvy_x * 1.32 + strand_wave * 4.8) > 0.76)
             & (YY >= vine_start)
             & (YY <= vine_start + vine_len * 0.88)
-            & (XX <= 116.0)
             & (~swing_clear)
         )
         self.foliage_base = np.where(
@@ -594,6 +630,8 @@ class LakesideScene:
         leaf_light = fbm(self.noise_dapple, XX * 0.25, YY * 0.25, 2)
         sun_side = smoothstep((65.0 - XX) / 48.0) * 0.45 + smoothstep((45.0 - YY) / 35.0) * 0.25
         self.leaf_luma = np.clip(leaf_light * 0.55 + fine_leaf * 0.28 + sun_side - 0.08, 0.0, 1.0)
+        self.canopy_rows = int(np.max(np.nonzero((self.foliage_base > 0.0) | self.bare_tendril_mask)[0])) + 2
+        self.sway_depth = np.clip((YY - 14.0) / 56.0, 0.0, 1.0)
 
         self.burst1 = np.exp(-(((XX - 27.0) / 9.5) ** 2 + ((YY - 16.0) / 8.0) ** 2))
         self.burst2 = np.exp(-(((XX - 14.0) / 7.0) ** 2 + ((YY - 25.0) / 6.0) ** 2))
@@ -1161,34 +1199,47 @@ class LakesideScene:
         wood_col = wood_dark * (1.0 - self.wood_shade) + wood_lit * self.wood_shade
         img[self.is_wood] = wood_col[self.is_wood]
 
+        # Gentle wind sway & sunlight shimmer across willow canopy & drooping tendrils
+        cr = self.canopy_rows
+        wind_wave = np.sin(t_sec * 1.55 + YY[:cr] * 0.10 + XX[:cr] * 0.07)
+        sway_shift = int(round(1.1 * math.sin(t_sec * 1.15)))
+
         if leafage < 0.75:
             twig_vis = 1.0 - leafage
             twig_col = np.array([0.18, 0.13, 0.09], dtype=np.float32)
             img[self.is_twigs] = img[self.is_twigs] * (1.0 - 0.75 * twig_vis) + twig_col * (0.75 * twig_vis)
+            tendril_m = self.bare_tendril_mask[:cr]
+            if sway_shift != 0:
+                tendril_m = np.where(self.sway_depth[:cr] > 0.35, np.roll(tendril_m, sway_shift, axis=1), tendril_m)
             tendril_col = np.array([0.36, 0.34, 0.24], dtype=np.float32)
-            img[self.bare_tendril_mask] = (
-                img[self.bare_tendril_mask] * (1.0 - 0.70 * twig_vis) + tendril_col * (0.70 * twig_vis)
+            img[:cr][tendril_m] = (
+                img[:cr][tendril_m] * (1.0 - 0.70 * twig_vis) + tendril_col * (0.70 * twig_vis)
             )
 
-        # --- Willow canopy & hanging vines modulated by seasonal leafage ---
+        # --- Willow canopy & hanging vines modulated by seasonal leafage + gentle breeze ---
         if leafage > 0.02:
             leaf_dark = blend_season(w, COL_LEAF_DARK)
             leaf_mid = blend_season(w, COL_LEAF_MID)
             leaf_bright = blend_season(w, COL_LEAF_BRIGHT)
 
-            t1 = smoothstep(self.leaf_luma / 0.52)[..., None]
-            t2 = smoothstep((self.leaf_luma - 0.48) / 0.44)[..., None]
+            shimmer = 0.06 * sun_strength * wind_wave
+            luma_c = np.clip(self.leaf_luma[:cr] + shimmer, 0.0, 1.0)
+            t1 = smoothstep(luma_c / 0.52)[..., None]
+            t2 = smoothstep((luma_c - 0.48) / 0.44)[..., None]
             leaf_col = leaf_dark * (1.0 - t1) + leaf_mid * t1
             leaf_col = leaf_col * (1.0 - t2) + leaf_bright * t2
 
+            f_base = self.foliage_base[:cr]
+            if sway_shift != 0:
+                f_base = np.where(self.sway_depth[:cr] > 0.32, np.roll(f_base, sway_shift, axis=1), f_base)
             # Thin out leaves progressively as leafage drops in autumn / regrows in spring
-            keep_mask = self.foliage_order < (0.15 + 0.85 * leafage)
-            foliage_alpha = np.where(keep_mask, self.foliage_base * (0.35 + 0.65 * leafage), 0.0)
+            keep_mask = self.foliage_order[:cr] < (0.15 + 0.85 * leafage)
+            foliage_alpha = np.where(keep_mask, f_base * (0.35 + 0.65 * leafage), 0.0)
             foliage_mask = foliage_alpha > 0.18
             a = smoothstep((foliage_alpha - 0.18) / 0.32)[..., None]
-            a = np.where(self.is_wood[..., None], a * 0.62, a)
-            img[foliage_mask] = (
-                img[foliage_mask] * (1.0 - a[foliage_mask]) + leaf_col[foliage_mask] * a[foliage_mask]
+            a = np.where(self.is_wood[:cr, :, None], a * 0.62, a)
+            img[:cr][foliage_mask] = (
+                img[:cr][foliage_mask] * (1.0 - a[foliage_mask]) + leaf_col[foliage_mask] * a[foliage_mask]
             )
 
         # Bright sky burst halos inside upper-left canopy gaps (fade in overcast winter)

@@ -52,9 +52,9 @@
       top: 50%;
       transform: translate(-50%, -50%);
       display: block;
-      background: transparent;
+      background: #000000;
       pointer-events: none;
-      z-index: 2;
+      z-index: 0;
     }
 
     .sound-prompt {
@@ -135,7 +135,7 @@
 
     <video
       id="animationVideo"
-      src="lakeside_snowman.mp4?v=20261201c"
+      src="lakeside_snowman.mp4?v=20261202a"
       playsinline
       webkit-playsinline
       preload="auto"
@@ -153,7 +153,7 @@
     </div>
   </main>
 
-  <script src="extended_scene.js?v=20261201c"></script>
+  <script src="extended_scene.js?v=20261202a"></script>
   <script>
     const { ExtendedDotMatrixScene, computeLayout } = window.LakesideExtended;
 
@@ -213,10 +213,11 @@
 
     function drawFrame(tSec, force) {
       if (!scene || !mainData) return;
+      const videoReady = video.readyState >= 2 && video.videoWidth > 0;
       if (!force && Math.abs(tSec - lastRenderedT) < 0.015) return;
       lastRenderedT = tSec;
 
-      scene.renderToImageData(tSec, mainData, hazeData, bloomData);
+      scene.renderToImageData(tSec, mainData, hazeData, bloomData, videoReady);
       extCtx.globalAlpha = 1.0;
       extCtx.globalCompositeOperation = "source-over";
       extCtx.putImageData(mainData, 0, 0);
@@ -231,6 +232,12 @@
       extCtx.globalCompositeOperation = "lighter";
       extCtx.drawImage(bloomCanvas, 0, 0, scene.pixW, scene.pixH);
       extCtx.globalCompositeOperation = "source-over";
+
+      if (videoReady) {
+        const cx = -scene.xMin * 5;
+        const cy = -scene.yMin * 5;
+        extCtx.drawImage(video, cx, cy, 680, 760);
+      }
     }
 
     function tick() {
@@ -377,6 +384,10 @@
     });
 
     window.addEventListener("resize", updateLayout);
+
+    video.addEventListener("loadeddata", () => {
+      drawFrame(video.currentTime || 0, true);
+    });
 
     video.addEventListener("ended", () => {
       video.pause();
